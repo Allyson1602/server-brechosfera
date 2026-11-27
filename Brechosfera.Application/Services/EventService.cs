@@ -7,6 +7,8 @@ using Brechosfera.Domain.Entities;
 using Brechosfera.Domain.Repositories;
 using Brechosfera.Application.Requests;
 using Brechosfera.Domain.ValueObjects;
+using Microsoft.Extensions.Caching.Distributed;
+using System.Text.Json;
 
 namespace Brechosfera.Application.Services;
 
@@ -15,18 +17,23 @@ public class EventService : BaseService, IEventService
     private readonly IEventRepository _repository;
     private readonly IStoreRepository _storeRepository;
     private readonly ICurrentUser _currentUser;
+    private readonly IDistributedCache _cache;
 
     public EventService(
         IUnitOfWork unitOfWork,
         INotifier notifier,
         ICurrentUser currentUser,
         IEventRepository repository,
-        IStoreRepository storeRepository
+        IStoreRepository storeRepository,
+        IDistributedCache cache
     ) : base(unitOfWork, notifier) {
         _repository = repository;
         _storeRepository = storeRepository;
         _currentUser = currentUser;
+        _cache = cache;
     }
+
+    private string EventStoreIdCacheKey(Guid storeId) => $"events:store:{storeId}";
 
     public async Task<bool> DeleteEventAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -77,6 +84,11 @@ public class EventService : BaseService, IEventService
         eventData.MarkAsDeleted();
 
         var success = await CommitAsync(cancellationToken);
+
+        if (success)
+            await _cache.RemoveAsync(
+                EventStoreIdCacheKey(store.Id),
+                cancellationToken);
 
         return success;
     }
@@ -141,7 +153,14 @@ public class EventService : BaseService, IEventService
 
         var success = await CommitAsync(cancellationToken);
 
-        return success ? eventData.ToResponse() : null;
+        if (!success)
+            return null;
+
+        await _cache.RemoveAsync(
+            EventStoreIdCacheKey(store.Id),
+            cancellationToken);
+
+        return eventData.ToResponse();
     }
 
     public async Task<IReadOnlyList<EventResponse>> ListEventAsync(CancellationToken cancellationToken)
@@ -153,6 +172,12 @@ public class EventService : BaseService, IEventService
 
     public async Task<IReadOnlyList<EventResponse>> ListEventByStoreIdAsync(Guid storeId, CancellationToken cancellationToken)
     {
+        var cacheKey = EventStoreIdCacheKey(storeId);
+        var cachedStore = await _cache.GetStringAsync(cacheKey, cancellationToken);
+
+        if (!string.IsNullOrEmpty(cachedStore))
+            return JsonSerializer.Deserialize<IReadOnlyList<EventResponse>>(cachedStore) ?? [];
+
         Store? store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
 
         if (store is null)
@@ -167,7 +192,18 @@ public class EventService : BaseService, IEventService
 
         IReadOnlyList<Event> events = await _repository.ListByStoreIdAsync(store.Id, cancellationToken);
 
-        return events.ToResponseList();
+        var response = events.ToResponseList();
+
+        await _cache.SetStringAsync(
+            cacheKey,
+            JsonSerializer.Serialize(response),
+            new DistributedCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5)
+            },
+            cancellationToken);
+
+        return response;
     }
 
     public async Task<EventResponse?> CreateEventAsync(CreateEventRequest request, CancellationToken cancellationToken)
@@ -219,6 +255,13 @@ public class EventService : BaseService, IEventService
 
         var success = await CommitAsync(cancellationToken);
 
-        return success ? newEvent.ToResponse() : null;
+        if (!success)
+            return null;
+
+        await _cache.RemoveAsync(
+            EventStoreIdCacheKey(store.Id),
+            cancellationToken);
+
+        return newEvent.ToResponse();
     }
 }

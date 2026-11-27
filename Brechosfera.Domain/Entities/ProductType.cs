@@ -11,7 +11,7 @@ public class ProductType : Entity
 
     private ProductType() { }
 
-    internal ProductType(string key, string label, EProductTypeCategory category)
+    public ProductType(string key, string label, EProductTypeCategory category)
     {
         Key = key;
         Label = label;

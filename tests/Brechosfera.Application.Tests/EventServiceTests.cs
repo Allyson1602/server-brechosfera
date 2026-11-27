@@ -1,4 +1,6 @@
-﻿using Brechosfera.Application.Interfaces;
+﻿using Brechosfera.Application.Common;
+using Brechosfera.Application.Interfaces;
+using Brechosfera.Application.Mapper;
 using Brechosfera.Application.Notifications;
 using Brechosfera.Application.Requests;
 using Brechosfera.Application.Services;
@@ -6,7 +8,9 @@ using Brechosfera.Domain.Abstractions;
 using Brechosfera.Domain.Entities;
 using Brechosfera.Domain.Repositories;
 using Brechosfera.Tests.Common.Factories;
+using Microsoft.Extensions.Caching.Distributed;
 using NSubstitute;
+using System.Text.Json;
 
 namespace Brechosfera.Application.Tests;
 
@@ -16,6 +20,7 @@ public class EventServiceTests
     private readonly IStoreRepository _storeRepository = Substitute.For<IStoreRepository>();
     private readonly IUnitOfWork _unitOfWork = Substitute.For<IUnitOfWork>();
     private readonly ICurrentUser _currentUser = Substitute.For<ICurrentUser>();
+    private readonly IDistributedCache _cache = Substitute.For<IDistributedCache>();
     private readonly Notifier _notifier = new();
     private readonly EventService _service;
 
@@ -26,7 +31,8 @@ public class EventServiceTests
             notifier: _notifier,
             repository: _repository,
             storeRepository: _storeRepository,
-            currentUser: _currentUser
+            currentUser: _currentUser,
+            cache: _cache
         );
 
         _unitOfWork.CommitAsync(Arg.Any<CancellationToken>()).Returns(true);
@@ -86,6 +92,76 @@ public class EventServiceTests
         EndDate: EventFactory.BaseDate.AddDays(7).AddHours(6),
         ResponsibleStoreId: responsibleId ?? Guid.NewGuid()
     );
+
+    [Fact]
+    public async Task ListEventByStoreIdAsync_WhenRedisCacheHit_GetsEventsByRedis()
+    {
+        var ownerId = Guid.NewGuid();
+        var store = ArrangeStore(ownerId);
+        var storeEvent = ArrangeEvent(store.Id);
+
+        var eventsResponse = new List<Event>([storeEvent]).AsReadOnly().ToResponseList();
+        var eventsSerialized = JsonSerializer.Serialize(eventsResponse);
+        var eventsSerializedBytes = System.Text.Encoding.UTF8.GetBytes(eventsSerialized);
+
+        _cache.GetAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(eventsSerializedBytes);
+
+        var result = await _service.ListEventByStoreIdAsync(store.Id, CancellationToken.None);
+
+        await _storeRepository.DidNotReceiveWithAnyArgs().GetByIdAsync(
+            Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+
+        await _cache.DidNotReceiveWithAnyArgs().SetStringAsync(
+            $"events:store:{store.Id}",
+            "store_serialized",
+            Arg.Any<DistributedCacheEntryOptions>(),
+            Arg.Any<CancellationToken>());
+
+        Assert.NotNull(result);
+        Assert.NotEmpty(result);
+    }
+
+    [Fact]
+    public async Task ListEventByStoreIdAsync_WhenRedisCacheMiss_SetToRedis()
+    {
+        var ownerId = Guid.NewGuid();
+        var store = ArrangeStore(ownerId);
+        var storeEvent = ArrangeEvent(store.Id);
+
+        _repository
+            .ListByStoreIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns([storeEvent]);
+
+        var result = await _service.ListEventByStoreIdAsync(store.Id, CancellationToken.None);
+
+        await _cache.ReceivedWithAnyArgs().SetStringAsync(
+            $"events:store:{store.Id}",
+            "store_serialized",
+            Arg.Any<DistributedCacheEntryOptions>(),
+            Arg.Any<CancellationToken>());
+
+        Assert.NotNull(result);
+        Assert.NotEmpty(result);
+    }
+
+    [Fact]
+    public async Task DeleteEventAsync_WhenDeleteEvent_RemoveCacheEventRedis()
+    {
+        var ownerId = Guid.NewGuid();
+        var store = ArrangeStore(ownerId);
+        var storeEvent = ArrangeEvent(store.Id);
+
+        _currentUser.UserId.Returns(ownerId);
+
+        var result = await _service.DeleteEventAsync(storeEvent.Id, CancellationToken.None);
+
+        await _cache.Received(1).RemoveAsync(
+            Arg.Is<string>(g => g == $"events:store:{store.Id}"),
+            Arg.Any<CancellationToken>());
+
+        Assert.True(result);
+    }
 
     [Fact]
     public async Task UpdateEventAsync_WhenUserOwnsStore_UpdatesEvent()

@@ -11,8 +11,10 @@ services:
     environment:
       - MARIADB_ROOT_PASSWORD=root123
       - MARIADB_DATABASE=brechosfera
+      - MARIADB_USER=brechosfera_user
+      - MARIADB_PASSWORD=brechosfera123
     ports:
-      - "3307:3306"
+      - "3308:3306"
     volumes:
       - mariadb_data:/var/lib/mysql
     healthcheck:
@@ -44,6 +46,7 @@ services:
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ConnectionStrings__DefaultConnection=Server=mariadb;Port=3306;Database=brechosfera;User=root;Password=root123
+      - ConnectionStrings__Redis=redis:6379
       - RabbitMQ__Host=rabbitmq
       - Jwt__Key=${JWT_KEY}
       - Jwt__ExpirationHours=${JWT_EXPIRATION_HOURS}
@@ -52,6 +55,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      redis:
+        condition: service_started
 
   worker:
     build:
@@ -63,6 +68,13 @@ services:
       - DOTNET_ENVIRONMENT=Development
       - ConnectionStrings__DefaultConnection=Server=mariadb;Port=3306;Database=brechosfera;User=root;Password=root123
       - RabbitMQ__Host=rabbitmq
+      - Smtp__Host=smtp.resend.com
+      - Smtp__Port=587
+      - Smtp__EnableSsl=true
+      - Smtp__User=resend
+      - Smtp__Password=${RESEND_API_KEY}
+      - Smtp__From=onboarding@resend.dev
+      - Smtp__FromName=Brechosfera
     depends_on:
       mariadb:
         condition: service_healthy

@@ -53,7 +53,6 @@ public class StoreService : BaseService, IStoreService
                 "StoreId",
                 "A loja informado não foi encontrada."
             );
-
             return false;
         }
 
