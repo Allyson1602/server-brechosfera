@@ -26,3 +26,5 @@ TestResults/
 
 # Coverage
 coverage/
+
+.env
