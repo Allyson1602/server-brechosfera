@@ -1,6 +1,8 @@
-﻿using Brechosfera.Application.Interfaces;
+﻿using Brechosfera.Application.Common;
+using Brechosfera.Application.Interfaces;
 using Brechosfera.Application.Notifications;
 using Brechosfera.Application.Requests;
+using Brechosfera.Application.Requests.Queries;
 using Brechosfera.Application.Responses;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -109,9 +111,9 @@ public class StoreController : ApiController
 
     [AllowAnonymous]
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<StoreResponse>>> ListStore(CancellationToken cancellationToken)
+    public async Task<ActionResult<PagedResult<StoreSummaryResponse>>> ListStore([FromQuery] StoreListQuery query, CancellationToken cancellationToken)
     {
-        var result = await _storeService.ListStoreAsync(cancellationToken);
+        var result = await _storeService.ListStoreAsync(query, cancellationToken);
 
         return Ok(result);
     }

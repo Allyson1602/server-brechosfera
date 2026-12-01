@@ -1,4 +1,6 @@
-﻿using Brechosfera.Application.Requests;
+﻿using Brechosfera.Application.Common;
+using Brechosfera.Application.Requests;
+using Brechosfera.Application.Requests.Queries;
 using Brechosfera.Application.Responses;
 
 namespace Brechosfera.Application.Interfaces;
@@ -13,7 +15,7 @@ public interface IStoreService
     public Task UpdateAddressAsync(Guid id, AddressRequest request, CancellationToken cancellationToken);
     public Task UpdateProductTypesAsync(Guid id, ReplaceStoreProductTypesRequest request, CancellationToken cancellationToken);
     public Task<StoreResponse?> UpdateStoreAsync(Guid id, UpdateStoreRequest request, CancellationToken cancellationToken);
-    public Task<IReadOnlyList<StoreResponse>> ListStoreAsync(CancellationToken cancellationToken);
+    public Task<PagedResult<StoreResponse>> ListStoreAsync(StoreListQuery query, CancellationToken cancellationToken);
     public Task<StoreResponse?> GetStoreByIdAsync(Guid id, CancellationToken cancellationToken);
     public Task<StoreResponse?> CreateStoreAsync(CreateStoreRequest request, CancellationToken cancellationToken);
 }

@@ -1,12 +1,15 @@
-﻿using Brechosfera.Application.Interfaces;
+﻿using Brechosfera.Application.Common;
+using Brechosfera.Application.Interfaces;
 using Brechosfera.Application.Mapper;
 using Brechosfera.Application.Messages;
 using Brechosfera.Application.Notifications;
 using Brechosfera.Application.Requests;
+using Brechosfera.Application.Requests.Queries;
 using Brechosfera.Application.Responses;
 using Brechosfera.Domain.Abstractions;
 using Brechosfera.Domain.Entities;
 using Brechosfera.Domain.Repositories;
+using Brechosfera.Domain.Repositories.Queries;
 using Brechosfera.Domain.ValueObjects;
 using Microsoft.Extensions.Caching.Distributed;
 using System.Text.Json;
@@ -301,11 +304,32 @@ public class StoreService : BaseService, IStoreService
         return store.ToResponse();
     }
 
-    public async Task<IReadOnlyList<StoreResponse>> ListStoreAsync(CancellationToken cancellationToken)
+    public async Task<PagedResult<StoreResponse>> ListStoreAsync(StoreListQuery query, CancellationToken cancellationToken)
     {
-        IReadOnlyList<Store> stores = await _repository.GetAllAsync(cancellationToken);
+        var filter = new StoreFilter(
+            query.Search,
+            query.LocalType,
+            query.MinAveragePrice,
+            query.MaxAveragePrice,
+            query.City,
+            query.State,
+            Math.Max(query.Page, 1),
+            Math.Clamp(query.PageSize, 1, 100)
+        );
 
-        return stores.ToResponseList();
+        var result = await _repository.SearchAsync(
+            filter,
+            cancellationToken);
+
+        var totalPages = (int)Math.Ceiling(
+            result.TotalItems / (double)filter.PageSize);
+
+        return new PagedResult<StoreResponse>(
+            result.Items.ToResponseList(),
+            filter.Page,
+            filter.PageSize,
+            result.TotalItems,
+            totalPages);
     }
 
     public async Task<StoreResponse?> GetStoreByIdAsync(Guid id, CancellationToken cancellationToken)
