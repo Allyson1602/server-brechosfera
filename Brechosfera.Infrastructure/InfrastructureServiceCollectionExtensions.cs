@@ -6,11 +6,41 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
+using OpenTelemetry.Logs;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 namespace Brechosfera.Infrastructure;
 
 public static class InfrastructureServiceCollectionExtensions
 {
+    public static IServiceCollection AddOpenTelemetry(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        ILoggingBuilder logging)
+    {
+        var serviceName = configuration["OpenTelemetry:ServiceName"] ?? "brechosfera-api";
+
+        logging.AddOpenTelemetry(options =>
+        {
+            options
+                .SetResourceBuilder(
+                    ResourceBuilder.CreateDefault()
+                    .AddService(serviceName))
+                .AddConsoleExporter();
+        });
+
+        services.AddOpenTelemetry()
+            .ConfigureResource(resource => resource.AddService(serviceName))
+            .WithTracing(tracing => tracing
+                .SetErrorStatusOnException()
+                .AddAspNetCoreInstrumentation()
+                .AddConsoleExporter());
+
+        return services;
+    }
+
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddStackExchangeRedisCache(options =>

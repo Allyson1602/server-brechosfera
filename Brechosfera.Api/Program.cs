@@ -6,8 +6,11 @@ using Brechosfera.Infrastructure.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
+//UnhandledException
+
 builder.Services
     .AddApplication(builder.Configuration)
+    .AddOpenTelemetry(builder.Configuration, builder.Logging)
     .AddInfrastructure(builder.Configuration)
     .AddPersistence(builder.Configuration)
     .AddAuth(builder.Configuration)
