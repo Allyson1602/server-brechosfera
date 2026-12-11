@@ -10,6 +10,7 @@ using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using Grafana.OpenTelemetry;
 
 namespace Brechosfera.Infrastructure;
 
@@ -22,21 +23,19 @@ public static class InfrastructureServiceCollectionExtensions
     {
         var serviceName = configuration["OpenTelemetry:ServiceName"] ?? "brechosfera-api";
 
-        logging.AddOpenTelemetry(options =>
-        {
-            options
-                .SetResourceBuilder(
-                    ResourceBuilder.CreateDefault()
-                    .AddService(serviceName))
-                .AddConsoleExporter();
-        });
-
         services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService(serviceName))
             .WithTracing(tracing => tracing
-                .SetErrorStatusOnException()
+                .UseGrafana()
                 .AddAspNetCoreInstrumentation()
                 .AddConsoleExporter());
+
+        logging.AddOpenTelemetry(options =>
+        {
+            options
+                .UseGrafana()
+                .AddConsoleExporter();
+        });
 
         return services;
     }

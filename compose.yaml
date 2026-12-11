@@ -1,4 +1,42 @@
 services:
+  grafana-tempo:
+    image: grafana/tempo
+    container_name: grafana-tempo
+    command: 
+      - -target=all
+      - -config.file=/etc/tempo.yaml
+    restart: unless-stopped
+    ports:
+      - "3200:3200"
+    volumes:
+      - ./docker/grafana/tempo/tempo.yaml:/etc/tempo.yaml
+      - grafana-tempo-data:/var/tempo
+
+  grafana-alloy:
+    image: grafana/alloy
+    container_name: grafana-alloy
+    ports:
+      - "12345:12345"
+      - "4317:4317"
+    volumes:
+      - ./docker/grafana/alloy/config.alloy:/etc/alloy/config.alloy
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    depends_on:
+      - grafana-tempo
+
+  grafana:
+    image: grafana/grafana
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    volumes:
+      - grafana-storage:/var/lib/grafana
+
   redis:
     image: redis:7-alpine
     container_name: brechosfera-redis
@@ -37,3 +75,5 @@ services:
 
 volumes:
   mariadb_data:
+  grafana-storage:
+  grafana-tempo-data:
